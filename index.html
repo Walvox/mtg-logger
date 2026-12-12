@@ -1,0 +1,1857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>MTG Action Logger</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --surface3: #22223a;
+    --border: #2a2a40;
+    --accent: #7c4dff;
+    --accent2: #e040fb;
+    --red: #ff4444;
+    --green: #00e676;
+    --gold: #ffd740;
+    --blue: #40c4ff;
+    --orange: #ff6d00;
+    --text: #e8e8f0;
+    --text-dim: #888899;
+    --text-dimmer: #555566;
+    --glow: rgba(124, 77, 255, 0.3);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 500;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: 
+      radial-gradient(ellipse 80% 50% at 20% 0%, rgba(124,77,255,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 40% at 80% 100%, rgba(224,64,251,0.06) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #app { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 16px; }
+
+  /* HEADER */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 0 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .header-icon {
+    width: 44px; height: 44px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    box-shadow: 0 0 20px var(--glow);
+    flex-shrink: 0;
+  }
+  .header h1 {
+    font-family: 'Cinzel', serif;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    background: linear-gradient(90deg, #fff, #b39ddb);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .header-sub { font-size: 12px; color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text-dimmer);
+    margin-left: auto;
+    flex-shrink: 0;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .status-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  /* SETUP SCREEN */
+  #setup-screen, #game-screen { display: none; }
+  #setup-screen.active, #game-screen.active { display: block; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card-title {
+    font-family: 'Cinzel', serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  .input-row { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .input-row label { font-size: 13px; color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; }
+  .input-row input {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    padding: 12px 14px;
+    width: 100%;
+    transition: border-color 0.2s;
+    outline: none;
+  }
+  .input-row input:focus { border-color: var(--accent); }
+  .input-row input::placeholder { color: var(--text-dimmer); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 13px 20px;
+    border-radius: 12px;
+    border: none;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: all 0.2s;
+    -webkit-user-select: none; user-select: none;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff;
+    width: 100%;
+    box-shadow: 0 4px 20px var(--glow);
+  }
+  .btn-primary:hover { box-shadow: 0 4px 30px rgba(124,77,255,0.5); }
+  .btn-ghost {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--text); }
+  .btn-danger { background: rgba(255,68,68,0.15); border: 1px solid rgba(255,68,68,0.3); color: var(--red); }
+
+  /* GAME SCREEN */
+  .game-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px;
+    flex-wrap: wrap; gap: 10px;
+  }
+  .game-id-badge {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: monospace;
+    letter-spacing: 1px;
+  }
+  .turn-counter {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .turn-label { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+  .turn-number {
+    font-family: 'Cinzel', serif;
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--gold);
+    text-shadow: 0 0 20px rgba(255,215,64,0.4);
+    min-width: 40px;
+    text-align: center;
+  }
+  .turn-btn {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .turn-btn:active { background: var(--accent); transform: scale(0.9); }
+
+  /* VOICE SECTION */
+  .voice-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+  .mic-btn {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px;
+    cursor: pointer;
+    margin: 0 auto 14px;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .mic-btn:active { transform: scale(0.92); }
+  .mic-btn.listening {
+    background: rgba(255,68,68,0.15);
+    border-color: var(--red);
+    box-shadow: 0 0 0 0 rgba(255,68,68,0.4);
+    animation: pulse-ring 1s ease-out infinite;
+  }
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(255,68,68,0.4); }
+    70% { box-shadow: 0 0 0 20px rgba(255,68,68,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,68,68,0); }
+  }
+  .voice-transcript {
+    min-height: 44px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 15px;
+    color: var(--text-dim);
+    font-style: italic;
+    margin-bottom: 12px;
+    text-align: left;
+    transition: all 0.2s;
+  }
+  .voice-transcript.active { color: var(--text); border-color: var(--accent); font-style: normal; }
+  .voice-hint { font-size: 12px; color: var(--text-dimmer); letter-spacing: 0.5px; }
+
+  /* MANUAL ENTRY */
+  .section-title {
+    font-size: 11px;
+    color: var(--text-dimmer);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  /* PLAYER GRID */
+  .player-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .player-btn {
+    padding: 10px 8px;
+    border-radius: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+    -webkit-user-select: none; user-select: none;
+  }
+  .player-btn:active { transform: scale(0.93); }
+  .player-btn.selected-actor {
+    background: rgba(124,77,255,0.2);
+    border-color: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(124,77,255,0.3);
+  }
+  .player-btn.selected-target {
+    background: rgba(255,109,0,0.2);
+    border-color: var(--orange);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(255,109,0,0.3);
+  }
+  .player-btn.selected-actor.selected-target {
+    background: rgba(255,68,68,0.2);
+    border-color: var(--red);
+  }
+
+  /* ACTION TYPES */
+  .action-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .action-btn {
+    padding: 11px 8px;
+    border-radius: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    -webkit-user-select: none; user-select: none;
+  }
+  .action-btn:active { transform: scale(0.95); }
+  .action-btn.selected { border-width: 2px; }
+  .action-btn[data-action="Combat Damage"].selected { background: rgba(255,68,68,0.2); border-color: var(--red); }
+  .action-btn[data-action="Heal"].selected { background: rgba(0,230,118,0.15); border-color: var(--green); }
+  .action-btn[data-action="Self Damage"].selected { background: rgba(255,109,0,0.15); border-color: var(--orange); }
+  .action-btn[data-action="Commander Cast"].selected { background: rgba(64,196,255,0.15); border-color: var(--blue); }
+  .action-btn[data-action="Board Wipe?"].selected { background: rgba(224,64,251,0.15); border-color: var(--accent2); }
+  .action-btn[data-action="Player Kill"].selected { background: rgba(255,68,68,0.3); border-color: var(--red); }
+  .action-btn[data-action="Mana Screwed?"].selected { background: rgba(255,215,64,0.1); border-color: var(--gold); }
+  .action-btn[data-action="Mana Flood?"].selected { background: rgba(64,196,255,0.1); border-color: var(--blue); }
+
+  /* AMOUNT */
+  .amount-row {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 14px;
+  }
+  .amount-label { font-size: 13px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; flex-shrink: 0; }
+  .amount-controls { display: flex; align-items: center; gap: 8px; }
+  .amount-btn {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 20px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s;
+    -webkit-user-select: none; user-select: none;
+  }
+  .amount-btn:active { background: var(--accent); transform: scale(0.9); }
+  .amount-display {
+    font-family: 'Cinzel', serif;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text);
+    min-width: 48px;
+    text-align: center;
+  }
+  .amount-input-direct {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Cinzel', serif;
+    font-size: 18px;
+    font-weight: 700;
+    padding: 6px 10px;
+    width: 70px;
+    text-align: center;
+    outline: none;
+  }
+  .amount-input-direct:focus { border-color: var(--accent); }
+
+  /* PREVIEW */
+  .preview-card {
+    background: var(--surface2);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    display: none;
+  }
+  .preview-card.visible { display: block; }
+  .preview-text {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+  .preview-meta { font-size: 12px; color: var(--text-dim); letter-spacing: 0.5px; }
+
+  /* LOG ACTIONS BTN */
+  .log-btn {
+    width: 100%;
+    padding: 16px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    color: #fff;
+    font-family: 'Cinzel', serif;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 4px 20px var(--glow);
+    margin-bottom: 16px;
+  }
+  .log-btn:active { transform: scale(0.97); }
+  .log-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* SESSION LOG */
+  .session-log {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .log-entries { max-height: 200px; overflow-y: auto; }
+  .log-entry {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+  .log-entry:last-child { border-bottom: none; }
+  .log-turn {
+    font-family: 'Cinzel', serif;
+    font-size: 11px;
+    color: var(--gold);
+    font-weight: 700;
+    min-width: 32px;
+    padding-top: 1px;
+  }
+  .log-desc { color: var(--text); flex: 1; }
+  .log-type {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+  }
+  .log-empty { color: var(--text-dimmer); font-size: 13px; text-align: center; padding: 20px 0; font-style: italic; }
+
+  /* TOAST */
+  .toast {
+    position: fixed;
+    bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    z-index: 1000;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+    opacity: 0;
+    white-space: nowrap;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  .toast.success { border-color: var(--green); color: var(--green); }
+  .toast.error { border-color: var(--red); color: var(--red); }
+
+  /* AUTH */
+  #auth-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .auth-notice {
+    font-size: 13px;
+    color: var(--text-dim);
+    line-height: 1.6;
+    margin-bottom: 14px;
+  }
+
+  /* MULTI-TARGET */
+  .multi-target-section { margin-bottom: 14px; }
+  .target-tags {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    min-height: 34px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 8px;
+    margin-top: 6px;
+  }
+  .target-tag {
+    display: flex; align-items: center; gap: 4px;
+    background: rgba(255,109,0,0.2);
+    border: 1px solid var(--orange);
+    border-radius: 6px;
+    padding: 2px 8px 2px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    cursor: pointer;
+  }
+  .target-tag span { font-size: 11px; color: var(--orange); }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .modal-overlay.visible {
+    opacity: 1;
+    pointer-events: all;
+  }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 24px;
+    width: 100%;
+    max-width: 400px;
+    transform: translateY(20px);
+    transition: transform 0.2s ease;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .modal-overlay.visible .modal {
+    transform: translateY(0);
+  }
+  .modal-title {
+    font-family: 'Cinzel', serif;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+  .modal-body {
+    font-size: 14px;
+    color: var(--text-dim);
+    line-height: 1.6;
+    margin-bottom: 24px;
+  }
+
+  /* Hide number input spinners */
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .divider {
+    height: 1px; background: var(--border);
+    margin: 14px 0;
+  }
+
+  .flex-row { display: flex; gap: 8px; }
+  .flex-row .btn { flex: 1; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    background: rgba(124,77,255,0.15);
+    border: 1px solid rgba(124,77,255,0.3);
+    color: #b39ddb;
+    margin-left: 6px;
+  }
+
+  .players-summary {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-top: 8px;
+  }
+  .player-chip {
+    padding: 4px 10px;
+    background: var(--surface3);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-icon">⚔️</div>
+    <div>
+      <h1>MTG Action Logger</h1>
+    </div>
+    <div class="status-dot" id="status-dot"></div>
+  </div>
+
+  <!-- AUTH SECTION -->
+  <div id="auth-section">
+    <div class="card-title">🔐 Connect to MTG Game Log</div>
+    <div class="auth-notice">
+      One-time setup on this device. No Google login needed.
+    </div>
+    <div class="input-row" id="script-url-row">
+      <label>Logger link</label>
+      <input type="text" id="script-url-input" placeholder="https://script.google.com/macros/s/.../exec" />
+    </div>
+    <div class="input-row">
+      <label>Group password</label>
+      <input type="password" id="script-key-input" placeholder="Password" />
+    </div>
+    <button class="btn btn-primary" onclick="connectBackend()" id="auth-btn">
+      🔑 Connect
+    </button>
+  </div>
+
+  <!-- SETUP SCREEN -->
+  <div id="setup-screen">
+    <div class="card">
+      <div class="card-title">🎮 Game Setup</div>
+
+      <!-- Latest game preview -->
+      <div id="latest-game-preview" style="display:none;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px;">
+        <div style="font-size:11px;color:var(--text-dimmer);letter-spacing:1px;text-transform:uppercase;margin-bottom:6px">Latest Game Found</div>
+        <div id="latest-game-info" style="font-size:16px;font-weight:600;color:var(--text);margin-bottom:4px">—</div>
+        <div id="latest-game-players" style="font-size:13px;color:var(--text-dim)">—</div>
+      </div>
+
+      <button class="btn btn-primary" onclick="loadLatestGame()" id="load-latest-btn">
+        ⚡ Load Latest Game
+      </button>
+
+      <div style="display:flex;align-items:center;gap:10px;margin:14px 0">
+        <div style="flex:1;height:1px;background:var(--border)"></div>
+        <div style="font-size:11px;color:var(--text-dimmer);letter-spacing:1px">OR PICK A GAME</div>
+        <div style="flex:1;height:1px;background:var(--border)"></div>
+      </div>
+
+      <div id="all-games-list" style="display:none;max-height:300px;overflow-y:auto;margin-bottom:12px"></div>
+      <button class="btn btn-ghost" onclick="toggleGamesList()" id="show-all-btn" style="width:100%">
+        📋 Show All Recent Games
+      </button>
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="game-screen">
+
+    <!-- Game Header -->
+    <div class="game-header">
+      <div>
+        <div class="game-id-badge" id="active-game-id">—</div>
+        <div class="players-summary" id="players-summary"></div>
+      </div>
+      <div class="turn-counter">
+        <div class="turn-label">Turn</div>
+        <div class="turn-btn" onclick="changeTurn(-1)">−</div>
+        <div class="turn-number" id="turn-display">1</div>
+        <div class="turn-btn" onclick="changeTurn(1)">+</div>
+      </div>
+    </div>
+
+    <!-- VOICE INPUT -->
+    <div class="voice-section">
+      <div class="mic-btn" id="mic-btn" onclick="toggleVoice()">🎙️</div>
+      <div class="voice-transcript" id="voice-transcript">Tap mic and speak an action...</div>
+      <div class="voice-hint">Try: "[name] deals 5 to [name] and 3 to [name]" · "[name] heals 4" · "Board wipe" · "[name] kills [name]" · The first few letters of a name work too</div>
+    </div>
+
+    <!-- MANUAL ENTRY -->
+    <div class="card">
+      <div class="card-title">Manual Entry</div>
+
+      <!-- ACTOR -->
+      <div class="section-title">⚔️ Actor (who's acting)</div>
+      <div class="player-grid" id="actor-grid"></div>
+
+      <div class="divider"></div>
+
+      <!-- ACTION TYPE -->
+      <div class="section-title">Action Type</div>
+      <div class="action-grid">
+        <div class="action-btn" data-action="Combat Damage" onclick="selectAction(this)">⚔️ Combat Damage</div>
+        <div class="action-btn" data-action="Heal" onclick="selectAction(this)">💚 Heal</div>
+        <div class="action-btn" data-action="Self Damage" onclick="selectAction(this)">🩸 Self Damage</div>
+        <div class="action-btn" data-action="Commander Cast" onclick="selectAction(this)">👑 Commander Cast</div>
+        <div class="action-btn" data-action="Board Wipe?" onclick="selectAction(this)">💥 Board Wipe?</div>
+        <div class="action-btn" data-action="Player Kill" onclick="selectAction(this)">💀 Player Kill</div>
+        <div class="action-btn" data-action="Mana Screwed?" onclick="selectAction(this)">🏜️ Mana Screwed?</div>
+        <div class="action-btn" data-action="Mana Flood?" onclick="selectAction(this)">🌊 Mana Flood?</div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- TARGET(S) -->
+      <div class="section-title">🎯 Target(s) — tap to add/remove</div>
+      <div class="player-grid" id="target-grid"></div>
+      <div class="target-tags" id="target-tags"><span style="color:var(--text-dimmer);font-size:12px;padding:2px 0">No targets selected</span></div>
+
+      <div class="divider"></div>
+
+      <!-- AMOUNT -->
+      <div class="amount-row">
+        <div class="amount-label">Amount</div>
+        <div class="amount-controls">
+          <div class="amount-btn" onclick="changeAmount(-1)">−</div>
+          <input class="amount-input-direct" type="number" id="amount-input" value="1" min="0" max="999" />
+          <div class="amount-btn" onclick="changeAmount(1)">+</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- PREVIEW -->
+    <div class="preview-card" id="preview-card">
+      <div class="preview-text" id="preview-text">—</div>
+      <div class="preview-meta" id="preview-meta">—</div>
+    </div>
+
+    <!-- LOG BUTTON -->
+    <button class="log-btn" id="log-btn" onclick="logActions()" disabled>
+      ✦ LOG ACTION ✦
+    </button>
+
+    <!-- SESSION LOG -->
+    <div class="session-log">
+      <div class="card-title">Session Log <span class="badge" id="log-count">0</span></div>
+      <div class="log-entries" id="log-entries">
+        <div class="log-empty">No actions logged yet</div>
+      </div>
+    </div>
+
+    <!-- END GAME -->
+    <div class="flex-row" style="margin-bottom:24px">
+      <button class="btn btn-ghost" id="end-game-btn" onclick="endGame()">⏹ End Game</button>
+    </div>
+
+  </div>
+
+</div>
+
+<!-- END GAME MODAL -->
+<div class="modal-overlay" id="end-game-modal">
+  <div class="modal">
+    <div class="modal-title">⏹ End This Game?</div>
+    <div class="modal-body">You'll be taken back to the game selection screen. Any logged actions are already saved to the sheet.</div>
+    <div class="flex-row">
+      <button class="btn btn-ghost" onclick="closeEndGameModal()">↩ Keep Playing</button>
+      <button class="btn btn-danger" onclick="confirmEndGame()">✓ End Game</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// =================== CONFIG ===================
+const SPREADSHEET_ID = '1U2odhWbq8BbvMirO7wcjid8BMpPylGHMJgDYljmbcM0';
+const ACTION_LOG_SHEET = 'Action Log';
+const GAME_LOG_SHEET = 'Game Log';
+const PLAYER_STATS_SHEET = 'Player Stats';
+
+// Player names are loaded from the sheet's Player Stats tab after connecting,
+// so no names are stored in this public code.
+let PLAYER_MAP = {};        // lowercase name -> player ID
+let PLAYER_ID_TO_NAME = {}; // player ID -> name
+
+function setPlayers(rows) {
+  PLAYER_MAP = {}; PLAYER_ID_TO_NAME = {};
+  (rows || []).forEach(r => {
+    const id = parseInt(r[0]);
+    const name = String(r[1] || '').trim();
+    if (id && name) { PLAYER_MAP[name.toLowerCase()] = id; PLAYER_ID_TO_NAME[id] = name; }
+  });
+}
+
+async function ensurePlayers(force = false) {
+  if (!force && Object.keys(PLAYER_ID_TO_NAME).length) return;
+  try {
+    const res = await api('getPlayers');
+    const rows = (res.values || []).slice(1);
+    setPlayers(rows);
+    safeSet('mtg_players', JSON.stringify(rows));
+  } catch (err) {
+    // Offline: fall back to the list saved on this device
+    try { setPlayers(JSON.parse(safeGet('mtg_players') || '[]')); } catch (e) {}
+  }
+}
+
+// Action keyword map for voice parsing
+const ACTION_KEYWORDS = {
+  'Combat Damage': ['deals','deal','hit','hits','attacks','attacked','damage','damages','swings','swung','strikes','struck'],
+  'Heal': ['heal','heals','healed','gains','gained','life','recover','recovers'],
+  'Self Damage': ['self damage','self-damage','himself','herself','themselves','pays life','paid life','loses life','lost life','self','took damage','takes damage'],
+  'Commander Cast': ['cast commander','casts commander','commander cast','commander out','plays commander'],
+  'Board Wipe?': ['board wipe','wipe','wraths','wrath','sweeper','sweeps','clears the board','destroys everything','destroys all'],
+  'Player Kill': ['kills','kill','killed','eliminates','eliminated','knocks out','knocked out','takes out','took out','defeats','defeated'],
+  'Mana Screwed?': ['mana screwed','screwed','no mana','cant play','can\'t play','stuck on lands','stuck on'],
+  'Mana Flood?': ['mana flood','flooded','too much mana','all lands','drawing lands','only lands']
+};
+
+// =================== STATE ===================
+let state = {
+  gameId: null,
+  players: [], // [{id, name}]
+  turn: 1,
+  actor: null,
+  action: null,
+  targets: [], // [{id, name, amount}]
+  amount: 1,
+  sessionLog: [],
+  scriptUrl: null,
+  key: null,
+  connected: false,
+  recognition: null,
+  isListening: false
+};
+
+// =================== INIT ===================
+window.onload = () => {
+  initBackend();
+  updatePendingBadge();
+  // Push initial state so back button has somewhere to go
+  history.pushState({ screen: 'setup' }, '');
+};
+
+// Intercept back button
+window.addEventListener('popstate', (event) => {
+  // If modal is open, close it first
+  const modal = document.getElementById('end-game-modal');
+  if (modal && modal.classList.contains('visible')) {
+    closeEndGameModal();
+    history.pushState({ screen: 'game' }, '');
+    return;
+  }
+  if (document.getElementById('game-screen').classList.contains('active')) {
+    endGame();
+    history.pushState({ screen: 'game' }, '');
+  } else if (document.getElementById('setup-screen').classList.contains('active')) {
+    history.pushState({ screen: 'setup' }, '');
+  }
+});
+
+// =================== BACKEND CONNECTION ===================
+// Optional: paste your Apps Script web app URL here so people only need the password.
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyXIeo9gm5wmrJayTOio-zSYrRTTzGWytaSBHSYtLbVL6NSy0XrW2OhPGtRuhPskHVr/exec';
+
+function initBackend() {
+  // Allow a share link like index.html#s=<url>&k=<password> to set things up in one tap
+  if (location.hash.length > 1) {
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('s')) safeSet('mtg_script_url', h.get('s'));
+    if (h.get('k')) safeSet('mtg_key', h.get('k'));
+    history.replaceState(history.state, '', location.pathname);
+  }
+  state.scriptUrl = SCRIPT_URL || safeGet('mtg_script_url');
+  state.key = safeGet('mtg_key');
+  if (SCRIPT_URL) document.getElementById('script-url-row').style.display = 'none';
+  if (state.scriptUrl) document.getElementById('script-url-input').value = state.scriptUrl;
+
+  if (state.scriptUrl && state.key) {
+    setConnected(true);
+    ensurePlayers(true);
+    if (getQueue().length) flushQueue(); else warmUpBackend();
+  }
+  showSetup();
+}
+
+function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+async function api(action, data = {}) {
+  const res = await fetch(state.scriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action, key: state.key }, data))
+  });
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'Request failed');
+  return json;
+}
+
+async function connectBackend() {
+  const url = (SCRIPT_URL || document.getElementById('script-url-input').value).trim();
+  const key = document.getElementById('script-key-input').value;
+  if (!url || !key) { showToast('Enter the link and password', 'error'); return; }
+  state.scriptUrl = url;
+  state.key = key;
+  const btn = document.getElementById('auth-btn');
+  btn.textContent = 'Connecting...';
+  try {
+    await api('ping');
+    safeSet('mtg_script_url', url);
+    safeSet('mtg_key', key);
+    setConnected(true);
+    ensurePlayers(true);
+    showToast('Connected to MTG Game Log!', 'success');
+  } catch (err) {
+    showToast(err.message === 'Wrong password' ? 'Wrong password' : 'Could not connect — check the link', 'error');
+  }
+  btn.textContent = '🔑 Connect';
+}
+
+function setConnected(val) {
+  state.connected = val;
+  document.getElementById('status-dot').className = 'status-dot' + (val ? ' connected' : '');
+  document.getElementById('auth-section').style.display = val ? 'none' : 'block';
+}
+
+// =================== OFFLINE QUEUE ===================
+// Actions that fail to send are kept on the device and retried automatically
+function getQueue() { try { return JSON.parse(safeGet('mtg_pending') || '[]'); } catch (e) { return []; } }
+function setQueue(q) { safeSet('mtg_pending', JSON.stringify(q)); updatePendingBadge(); }
+
+function updatePendingBadge() {
+  const q = getQueue();
+  const dot = document.getElementById('status-dot');
+  if (!dot) return;
+  dot.title = q.length ? `${q.length} action(s) waiting to sync` : '';
+  dot.style.background = q.length ? 'var(--gold)' : '';
+  dot.style.boxShadow = q.length ? '0 0 8px var(--gold)' : '';
+}
+
+// Sends everything waiting on the device. Rows logged while a send is in flight
+// are picked up by the next loop, so nothing waits for the 30-second timer.
+let flushPromise = null;
+let lastSyncFailed = false;
+function flushQueue() {
+  if (!state.connected) return Promise.resolve();
+  if (!flushPromise) flushPromise = doFlush().finally(() => { flushPromise = null; });
+  return flushPromise;
+}
+async function doFlush() {
+  while (true) {
+    const q = getQueue();
+    if (!q.length) { updatePendingBadge(); return; }
+    try {
+      await api('append', { rows: q });
+      // Only drop the rows we actually sent; keep anything added meanwhile
+      const sentIds = new Set(q.map(r => r[0]));
+      setQueue(getQueue().filter(r => !sentIds.has(r[0])));
+      if (lastSyncFailed) showToast('Back online, all actions synced ✓', 'success');
+      lastSyncFailed = false;
+    } catch (err) {
+      console.warn('Sync failed, will retry:', err);
+      if (!lastSyncFailed) showToast('No connection, saved on device, will sync', 'error');
+      lastSyncFailed = true;
+      return;
+    }
+  }
+}
+
+// Apps Script goes to sleep when idle and the first request after that is slow.
+// A cheap ping on open / when returning to the app wakes it up before you log anything.
+function warmUpBackend() {
+  if (state.connected) api('ping').catch(() => {});
+}
+
+setInterval(flushQueue, 30000);
+window.addEventListener('online', flushQueue);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { flushQueue(); warmUpBackend(); } });
+
+// =================== SCREENS ===================
+function showSetup() {
+  document.getElementById('setup-screen').classList.add('active');
+  document.getElementById('game-screen').classList.remove('active');
+  history.pushState({ screen: 'setup' }, '');
+}
+
+function showGame() {
+  document.getElementById('setup-screen').classList.remove('active');
+  document.getElementById('game-screen').classList.add('active');
+  history.pushState({ screen: 'game' }, '');
+}
+
+// =================== LOAD GAME ===================
+// =================== GAME LOADING ===================
+async function fetchGameLogRows() {
+  await ensurePlayers();
+  const res = await api('getGameLog');
+  const rows = res.values || [];
+  state.gameLogHeader = rows[0] || [];
+  return rows;
+}
+
+function parsePlayersFromRow(gameRow) {
+  // Player columns in the Game Log come right after First Blood; their headers are the player names
+  const header = state.gameLogHeader || [];
+  const players = [];
+  for (let col = 5; col < header.length; col++) {
+    const name = String(header[col] || '').trim();
+    const id = PLAYER_MAP[name.toLowerCase()];
+    if (!id) continue; // not a player column (e.g. Notes)
+    if (gameRow[col] && String(gameRow[col]).trim() !== '') players.push({ id, name: PLAYER_ID_TO_NAME[id] });
+  }
+  return players;
+}
+
+function formatGameDate(excelDate) {
+  if (!excelDate) return '?';
+  // If it's already a readable date string, return it
+  if (typeof excelDate === 'string' && excelDate.includes('/')) return excelDate;
+  const num = parseFloat(excelDate);
+  if (isNaN(num)) return String(excelDate);
+  // Small numbers (< 10000) are probably just years or garbage — return as-is
+  if (num < 10000) return String(excelDate);
+  // Large numbers are Excel date serials (days since Dec 30 1899)
+  const date = new Date(Date.UTC(1899, 11, 30) + num * 86400 * 1000);
+  return date.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' });
+}
+
+function sortGamesNewestFirst(rows) {
+  return [...rows].sort((a, b) => {
+    const dateA = new Date(a[0]);
+    const dateB = new Date(b[0]);
+    const diff = (isNaN(dateB) ? 0 : dateB) - (isNaN(dateA) ? 0 : dateA);
+    if (diff !== 0) return diff;
+    return parseFloat(b[1] || 0) - parseFloat(a[1] || 0);
+  });
+}
+
+async function loadLatestGame() {
+  if (!state.connected) { showToast('Connect first', 'error'); return; }
+  const btn = document.getElementById('load-latest-btn');
+  btn.textContent = 'Finding latest game...';
+  btn.disabled = true;
+
+  try {
+    const rows = await fetchGameLogRows();
+    // Skip header, get last real row
+    const dataRows = rows.slice(1).filter(r => r[2] && r[2].trim() !== '');
+    if (dataRows.length === 0) { showToast('No games found in sheet', 'error'); btn.textContent = '⚡ Load Latest Game'; btn.disabled = false; return; }
+
+    // Newest date first, then highest game number
+    const latest = sortGamesNewestFirst(dataRows)[0];
+    const players = parsePlayersFromRow(latest);
+    const dateStr = formatGameDate(latest[0]);
+    const gameNum = latest[1] || '?';
+    const gameId = latest[2].toLowerCase();
+
+    // Show preview
+    document.getElementById('latest-game-preview').style.display = 'block';
+    document.getElementById('latest-game-info').textContent = `${dateStr} · Game ${gameNum} · ID: ${gameId}`;
+    document.getElementById('latest-game-players').textContent = players.map(p => p.name).join(', ') || 'No players found';
+
+    // Store on state so onclick closure always has fresh values
+    state.pendingGameId = gameId;
+    state.pendingPlayers = players;
+    btn.textContent = '✓ Load This Game';
+    btn.onclick = () => loadGameById(state.pendingGameId, state.pendingPlayers);
+    btn.disabled = false;
+
+  } catch (err) {
+    console.error(err);
+    showToast('Error reading sheet', 'error');
+    btn.textContent = '⚡ Load Latest Game';
+    btn.disabled = false;
+  }
+}
+
+async function toggleGamesList() {
+  const list = document.getElementById('all-games-list');
+  const btn = document.getElementById('show-all-btn');
+
+  if (list.style.display !== 'none') {
+    list.style.display = 'none';
+    btn.textContent = '📋 Show All Recent Games';
+    return;
+  }
+
+  btn.textContent = 'Loading...';
+
+  try {
+    const rows = await fetchGameLogRows();
+    const dataRows = sortGamesNewestFirst(rows.slice(1).filter(r => r[2] && r[2].trim() !== '')).slice(0, 20);
+
+    list.innerHTML = dataRows.map(row => {
+      const players = parsePlayersFromRow(row);
+      const dateStr = formatGameDate(row[0]);
+      const gameId = row[2].toLowerCase();
+      return `
+        <div onclick="loadGameById('${gameId}', ${JSON.stringify(players).replace(/"/g, '&quot;')})"
+          style="padding:12px 14px;border-bottom:1px solid var(--border);cursor:pointer;transition:background 0.15s;"
+          onmouseenter="this.style.background='var(--surface3)'" onmouseleave="this.style.background=''">
+          <div style="font-size:14px;font-weight:600;color:var(--text)">${dateStr} · Game ${row[1] || '?'}</div>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${players.map(p=>p.name).join(', ') || '—'}</div>
+          <div style="font-size:10px;color:var(--text-dimmer);margin-top:2px;font-family:monospace">${gameId}</div>
+        </div>`;
+    }).join('');
+
+    list.style.display = 'block';
+    btn.textContent = '▲ Hide Games List';
+  } catch(err) {
+    showToast('Error loading games', 'error');
+    btn.textContent = '📋 Show All Recent Games';
+  }
+}
+
+async function loadGameById(gameId, players) {
+  if (!players || players.length === 0) { showToast('No players found for this game', 'error'); return; }
+  state.gameId = gameId;
+  state.sessionLog = [];
+  state.players = players;
+
+  // Try to find the last used turn number for this game
+  try {
+    const rows = (await api('getActionLog')).values || [];
+    const gameRows = rows.filter(r => r[1] && r[1].toLowerCase() === gameId.toLowerCase());
+    console.log('gameId:', gameId, '| total rows:', rows.length, '| matched rows:', gameRows.length);
+    // Rebuild the session log from the sheet (plus anything still waiting to sync), newest first
+    const pending = getQueue().filter(r => String(r[1]).toLowerCase() === gameId.toLowerCase());
+    const allRows = gameRows.concat(pending.map(r => r.map(String)));
+    state.sessionLog = allRows.map(r => ({
+      turn: parseInt(r[6]) || r[6],
+      actor: PLAYER_ID_TO_NAME[parseInt(r[2])] || r[2],
+      action: r[3],
+      target: r[4] ? (PLAYER_ID_TO_NAME[parseInt(r[4])] || r[4]) : null,
+      amount: r[5] === '' ? '' : (isNaN(Number(r[5])) ? r[5] : Number(r[5])),
+      id: r[0]
+    })).reverse();
+    state.logLoadedFromSheet = true;
+
+    if (allRows.length > 0) {
+      const turns = allRows.map(r => parseInt(r[6]) || 0).filter(t => !isNaN(t));
+      state.turn = turns.length > 0 ? Math.max(...turns) : 1;
+    } else {
+      // Log a sample of what IS in the action log for comparison
+      console.log('No match. Sample Action Log game IDs:', rows.slice(1,5).map(r => r[1]));
+      state.turn = 1;
+    }
+  } catch (err) {
+    console.error('Turn detection error:', err);
+    state.turn = 1;
+  }
+
+  // Restore session log if this game was previously active this session
+  const savedLog = state.logLoadedFromSheet ? null : safeGet('mtg_session_log_' + gameId);
+  state.logLoadedFromSheet = false;
+  if (savedLog) {
+    try { state.sessionLog = JSON.parse(savedLog); } catch(e) { state.sessionLog = []; }
+  }
+
+  setupGameScreen();
+  showGame();
+  showToast(`Game loaded — ${players.length} players · Turn ${state.turn}`, 'success');
+}
+
+async function loadGame() {
+  const gameId = document.getElementById('game-id-input') ? document.getElementById('game-id-input').value.trim().toLowerCase() : '';
+  if (!gameId) { showToast('Enter a Game ID', 'error'); return; }
+  if (!state.connected) { showToast('Connect first', 'error'); return; }
+
+  document.getElementById('load-btn') && (document.getElementById('load-btn').textContent = 'Loading...');
+
+  try {
+    const rows = await fetchGameLogRows();
+    const gameRow = rows.find(r => r[2] && r[2].toLowerCase() === gameId);
+    if (!gameRow) { showToast('Game ID not found', 'error'); return; }
+    const players = parsePlayersFromRow(gameRow);
+    loadGameById(gameId, players);
+
+  } catch (err) {
+    console.error(err);
+    showToast('Error loading game. Check connection.', 'error');
+  }
+}
+
+function setupGameScreen() {
+  document.getElementById('active-game-id').textContent = state.gameId;
+  document.getElementById('turn-display').textContent = state.turn;
+  
+  // Players summary
+  const summary = document.getElementById('players-summary');
+  summary.innerHTML = state.players.map(p => 
+    `<div class="player-chip">${p.name}</div>`
+  ).join('');
+
+  // Actor grid
+  const actorGrid = document.getElementById('actor-grid');
+  actorGrid.innerHTML = state.players.map(p =>
+    `<div class="player-btn" data-player-id="${p.id}" data-player-name="${p.name}" onclick="selectActor(this)">${p.name}</div>`
+  ).join('');
+
+  // Target grid
+  const targetGrid = document.getElementById('target-grid');
+  targetGrid.innerHTML = state.players.map(p =>
+    `<div class="player-btn" data-player-id="${p.id}" data-player-name="${p.name}" onclick="toggleTarget(this)">${p.name}</div>`
+  ).join('');
+
+  // Reset state
+  state.actor = null;
+  state.action = null;
+  state.targets = [];
+  state.amount = 1;
+  document.getElementById('amount-input').value = 1;
+  document.querySelectorAll('.action-btn').forEach(b => b.classList.remove('selected'));
+  updateLogBtn();
+  renderSessionLog();
+}
+
+// =================== CONTROLS ===================
+function selectActor(btn) {
+  document.querySelectorAll('#actor-grid .player-btn').forEach(b => b.classList.remove('selected-actor'));
+  btn.classList.add('selected-actor');
+  state.actor = { id: parseInt(btn.dataset.playerId), name: btn.dataset.playerName };
+
+  // If Heal or Self Damage already selected, auto-target self
+  if (state.action === 'Heal' || state.action === 'Self Damage') {
+    state.targets = [];
+    document.querySelectorAll('#target-grid .player-btn').forEach(b => b.classList.remove('selected-target'));
+    const targetBtn = document.querySelector(`#target-grid .player-btn[data-player-name="${state.actor.name}"]`);
+    if (targetBtn) toggleTarget(targetBtn);
+  }
+
+  updatePreview();
+  updateLogBtn();
+}
+
+function selectAction(btn) {
+  document.querySelectorAll('.action-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  state.action = btn.dataset.action;
+
+  // Auto-select actor as target for Heal and Self Damage
+  if ((state.action === 'Heal' || state.action === 'Self Damage') && state.actor) {
+    // Clear current targets first
+    state.targets = [];
+    document.querySelectorAll('#target-grid .player-btn').forEach(b => b.classList.remove('selected-target'));
+    // Select actor as target
+    const targetBtn = document.querySelector(`#target-grid .player-btn[data-player-name="${state.actor.name}"]`);
+    if (targetBtn) toggleTarget(targetBtn);
+  }
+
+  updatePreview();
+  updateLogBtn();
+}
+
+function toggleTarget(btn) {
+  const id = parseInt(btn.dataset.playerId);
+  const name = btn.dataset.playerName;
+  const existing = state.targets.findIndex(t => t.id === id);
+  
+  if (existing >= 0) {
+    state.targets.splice(existing, 1);
+    btn.classList.remove('selected-target');
+  } else {
+    state.targets.push({ id, name, amount: parseInt(document.getElementById('amount-input').value) || 1 });
+    btn.classList.add('selected-target');
+  }
+  renderTargetTags();
+  updatePreview();
+  updateLogBtn();
+}
+
+function renderTargetTags() {
+  const container = document.getElementById('target-tags');
+  if (state.targets.length === 0) {
+    container.innerHTML = '<span style="color:var(--text-dimmer);font-size:12px;padding:2px 0">No targets selected</span>';
+    return;
+  }
+  container.innerHTML = state.targets.map(t =>
+    `<div class="target-tag" onclick="removeTarget(${t.id})">${t.name} <span>✕</span></div>`
+  ).join('');
+}
+
+function removeTarget(id) {
+  state.targets = state.targets.filter(t => t.id !== id);
+  document.querySelectorAll('#target-grid .player-btn').forEach(btn => {
+    if (parseInt(btn.dataset.playerId) === id) btn.classList.remove('selected-target');
+  });
+  renderTargetTags();
+  updatePreview();
+  updateLogBtn();
+}
+
+function changeTurn(delta) {
+  state.turn = Math.max(1, state.turn + delta);
+  document.getElementById('turn-display').textContent = state.turn;
+}
+
+function changeAmount(delta) {
+  const input = document.getElementById('amount-input');
+  const current = parseInt(input.value) || 0;
+  input.value = Math.max(0, current + delta);
+  state.amount = parseInt(input.value);
+  updatePreview();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const amountInput = document.getElementById('amount-input');
+  if (amountInput) {
+    amountInput.addEventListener('change', () => {
+      state.amount = parseInt(amountInput.value) || 0;
+      updatePreview();
+    });
+  }
+});
+
+// =================== PREVIEW ===================
+function updatePreview() {
+  state.amount = parseInt(document.getElementById('amount-input').value) || 0;
+  const card = document.getElementById('preview-card');
+  const text = document.getElementById('preview-text');
+  const meta = document.getElementById('preview-meta');
+
+  if (!state.actor || !state.action) {
+    card.classList.remove('visible');
+    return;
+  }
+
+  card.classList.add('visible');
+  
+  const needsTarget = ['Combat Damage','Heal','Player Kill','Self Damage'].includes(state.action);
+  
+  if (needsTarget && state.targets.length === 0) {
+    text.textContent = `${state.actor.name} → ${state.action} → select target(s)`;
+    meta.textContent = `Turn ${state.turn} · Amount: ${state.amount}`;
+    return;
+  }
+
+  if (state.targets.length > 0) {
+    const targetStr = state.targets.map(t => t.name).join(', ');
+    text.textContent = `${state.actor.name} → ${state.action} → ${targetStr}`;
+  } else {
+    text.textContent = `${state.actor.name} → ${state.action}`;
+  }
+  
+  const rowCount = state.targets.length > 0 ? state.targets.length : 1;
+  meta.textContent = `Turn ${state.turn} · Amount: ${state.amount} · ${rowCount} row${rowCount > 1 ? 's' : ''} to log`;
+}
+
+function updateLogBtn() {
+  const btn = document.getElementById('log-btn');
+  const needsTarget = ['Combat Damage','Heal','Player Kill','Self Damage'].includes(state.action);
+  const hasTarget = state.targets.length > 0;
+  const ready = state.actor && state.action && (!needsTarget || hasTarget);
+  btn.disabled = !ready;
+  
+  if (ready) {
+    const count = state.targets.length > 1 ? ` (${state.targets.length} rows)` : '';
+    btn.textContent = `✦ LOG ACTION${count} ✦`;
+  } else {
+    btn.textContent = '✦ LOG ACTION ✦';
+  }
+}
+
+// =================== LOG ACTIONS ===================
+async function logActions() {
+  if (!state.connected) { showToast('Connect first', 'error'); return; }
+  
+  state.amount = parseInt(document.getElementById('amount-input').value) || 0;
+  
+  // Build rows to write
+  let rows = [];
+  
+  if (state.targets.length > 0) {
+    state.targets.forEach(target => {
+      rows.push(buildRow(state.actor.id, state.action, target.id, state.amount, state.turn));
+    });
+  } else {
+    rows.push(buildRow(state.actor.id, state.action, '', state.amount, state.turn));
+  }
+
+  // Save on the device right away and send in the background,
+  // so the button doesn't wait on Google
+  setQueue(getQueue().concat(rows));
+  flushQueue();
+
+  try {
+    // Add to session log
+    rows.forEach(row => {
+      state.sessionLog.unshift({
+        turn: row[6],
+        actor: PLAYER_ID_TO_NAME[row[2]] || row[2],
+        action: row[3],
+        target: row[4] ? PLAYER_ID_TO_NAME[row[4]] : null,
+        amount: row[5],
+        id: row[0]
+      });
+    });
+
+    renderSessionLog();
+    showToast(`${rows.length} action${rows.length > 1 ? 's' : ''} logged ✓`, 'success');
+
+    // Clear targets after logging, keep actor + action + increment if damage
+    state.targets = [];
+    document.querySelectorAll('#target-grid .player-btn').forEach(b => b.classList.remove('selected-target'));
+    renderTargetTags();
+    updatePreview();
+    updateLogBtn();
+
+  } catch (err) {
+    console.error(err);
+    showToast('Failed to log. Check connection.', 'error');
+  }
+
+  updateLogBtn();
+}
+
+function buildRow(actorId, actionType, targetId, amount, turn) {
+  const actionId = generateId();
+  // Self damage is always logged as negative
+  // Some action types don't use an amount
+  const noAmountTypes = ['Player Kill', 'Board Wipe?', 'Mana Screwed?', 'Mana Flood?', 'Commander Cast'];
+  const finalAmount = noAmountTypes.includes(actionType) ? '' : 
+                      actionType === 'Self Damage' ? -Math.abs(amount) : amount;
+  return [
+    actionId,
+    state.gameId,
+    actorId,
+    actionType,
+    targetId || '',
+    finalAmount,
+    turn
+  ];
+}
+
+function generateId() {
+  return Math.random().toString(16).substr(2, 8);
+}
+
+// =================== SESSION LOG ===================
+function renderSessionLog() {
+  // Persist session log so it survives token refresh
+  if (state.gameId) {
+    safeSet('mtg_session_log_' + state.gameId, JSON.stringify(state.sessionLog));
+    safeSet('mtg_active_game', state.gameId);
+  }
+  const container = document.getElementById('log-entries');
+  document.getElementById('log-count').textContent = state.sessionLog.length;
+  
+  if (state.sessionLog.length === 0) {
+    container.innerHTML = '<div class="log-empty">No actions logged yet</div>';
+    return;
+  }
+
+  const actionColors = {
+    'Combat Damage': '#ff4444',
+    'Heal': '#00e676',
+    'Self Damage': '#ff6d00',
+    'Commander Cast': '#40c4ff',
+    'Board Wipe?': '#e040fb',
+    'Player Kill': '#ff1744',
+    'Mana Screwed?': '#ffd740',
+    'Mana Flood?': '#40c4ff'
+  };
+
+  container.innerHTML = state.sessionLog.slice(0, 200).map((entry, idx) => {
+    const color = actionColors[entry.action] || '#888';
+    const targetStr = entry.target ? ` → ${entry.target}` : '';
+    const amountStr = entry.amount !== undefined && entry.amount !== '' ? ` [${entry.amount}]` : '';
+    return `
+      <div class="log-entry">
+        <div class="log-turn">T${entry.turn}</div>
+        <div class="log-desc" style="flex:1">${entry.actor}${targetStr}${amountStr}</div>
+        <div class="log-type" style="background:${color}22;border:1px solid ${color}44;color:${color}">${entry.action.replace('?','').trim()}</div>
+        <div style="display:flex;gap:6px;padding-left:6px;flex-shrink:0">
+          <div onclick="editEntry(${idx})" style="cursor:pointer;font-size:14px;padding:2px 4px;border-radius:4px;" title="Edit">✏️</div>
+          <div onclick="deleteEntry(${idx})" style="cursor:pointer;font-size:14px;padding:2px 4px;border-radius:4px;" title="Delete">🗑️</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// =================== VOICE ===================
+function toggleVoice() {
+  if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+    showToast('Voice not supported on this browser. Use Chrome.', 'error');
+    return;
+  }
+
+  if (state.isListening) {
+    state.recognition.stop();
+    return;
+  }
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  state.recognition = new SpeechRecognition();
+  state.recognition.continuous = false;
+  state.recognition.interimResults = true;
+  state.recognition.lang = 'en-US';
+
+  state.recognition.onstart = () => {
+    state.isListening = true;
+    document.getElementById('mic-btn').classList.add('listening');
+    document.getElementById('mic-btn').textContent = '🔴';
+    document.getElementById('voice-transcript').textContent = 'Listening...';
+    document.getElementById('voice-transcript').classList.add('active');
+  };
+
+  state.recognition.onresult = (event) => {
+    const transcript = Array.from(event.results)
+      .map(r => r[0].transcript).join('');
+    const isFinal = event.results[event.results.length - 1].isFinal;
+    // Only update transcript display for interim results
+    // parseVoiceInput will handle the final display
+    if (!isFinal) {
+      document.getElementById('voice-transcript').textContent = transcript;
+    } else {
+      parseVoiceInput(transcript);
+    }
+  };
+
+  state.recognition.onend = () => {
+    state.isListening = false;
+    document.getElementById('mic-btn').classList.remove('listening');
+    document.getElementById('mic-btn').textContent = '🎙️';
+  };
+
+  state.recognition.onerror = (event) => {
+    showToast('Voice error: ' + event.error, 'error');
+    state.isListening = false;
+    document.getElementById('mic-btn').classList.remove('listening');
+    document.getElementById('mic-btn').textContent = '🎙️';
+  };
+
+  state.recognition.start();
+}
+
+// =================== VOICE PARSER ===================
+function parseVoiceInput(transcript) {
+  const text = transcript.toLowerCase().trim();
+  document.getElementById('voice-transcript').textContent = '"' + transcript + '"';
+
+  let parsed = {
+    actor: null,
+    action: null,
+    targets: [],
+    amount: 1
+  };
+
+  // Find players in the order they're spoken. A full name or its first letters (e.g. a 2-4 letter
+  // short name) both count, as long as the letters only fit one player in this game.
+  const mentions = findPlayerMentions(text);
+  parsed.actor = mentions[0] || null;
+
+  // Pad text with spaces so word boundary checks work on first/last words
+  const paddedText = ' ' + text + ' ';
+
+  // Find action type — check longer phrases first within each action
+  for (const [action, keywords] of Object.entries(ACTION_KEYWORDS)) {
+    const sorted = [...keywords].sort((a, b) => b.length - a.length);
+    if (sorted.some(kw => paddedText.includes(kw))) {
+      parsed.action = action;
+      break;
+    }
+  }
+
+  // Strip out directional "to" before a player's name so it doesn't get parsed as the number 2
+  // e.g. "deals 5 to [name]"
+  const textForNumbers = text.replace(/\bto\s+([a-z']+)/g, (m, w) => matchPlayerWord(w) ? w : m);
+
+  // Find number(s) — extract all numbers
+  const numbers = textForNumbers.match(/\b(\d+|one|two|too|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\b/g) || [];
+  const wordToNum = {one:1,two:2,too:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20};
+  const numValues = numbers.map(n => isNaN(n) ? (wordToNum[n] || 1) : parseInt(n));
+  parsed.amount = numValues[0] || 1;
+
+  // Check for "everyone" / "all" / "everybody" / "each player" — target all except actor
+  const everyoneKeywords = ['everyone', 'everybody', 'all players', 'each player', 'all opponents', 'the table'];
+  const targetsEveryone = everyoneKeywords.some(kw => text.includes(kw));
+
+  if (targetsEveryone && parsed.actor) {
+    // Heal affects everyone including self, damage affects everyone else
+    if (parsed.action === 'Heal') {
+      parsed.targets = [...state.players];
+    } else {
+      parsed.targets = state.players.filter(p => p.id !== parsed.actor.id);
+    }
+  } else {
+    // Targets are every player mentioned after the actor
+    parsed.targets = mentions.slice(1);
+  }
+
+  // Self damage edge case — target is same as actor
+  if (parsed.action === 'Self Damage' && parsed.actor) {
+    parsed.targets = [parsed.actor];
+  }
+
+  // Apply parsed results — order matters: actor first, then action (which may auto-target), then override targets if needed
+  if (parsed.actor) {
+    const actorBtn = document.querySelector(`#actor-grid .player-btn[data-player-name="${parsed.actor.name}"]`);
+    if (actorBtn) selectActor(actorBtn);
+  }
+
+  if (parsed.action) {
+    const actionBtn = document.querySelector(`.action-btn[data-action="${parsed.action}"]`);
+    if (actionBtn) selectAction(actionBtn); // this auto-targets self for Heal/Self Damage
+  }
+
+  // Only override targets if we found explicit targets from voice AND it's not self damage
+  if (parsed.targets.length > 0 && parsed.action !== 'Self Damage') {
+    state.targets = [];
+    document.querySelectorAll('#target-grid .player-btn').forEach(b => b.classList.remove('selected-target'));
+    parsed.targets.forEach(target => {
+      const targetBtn = document.querySelector(`#target-grid .player-btn[data-player-name="${target.name}"]`);
+      if (targetBtn) toggleTarget(targetBtn);
+    });
+  }
+
+  document.getElementById('amount-input').value = parsed.amount;
+  state.amount = parsed.amount;
+  
+  updatePreview();
+  updateLogBtn();
+
+  // Summary toast
+  const parts = [];
+  if (parsed.actor) parts.push(parsed.actor.name);
+  if (parsed.action) parts.push(parsed.action);
+  if (parsed.targets.length) parts.push('→ ' + parsed.targets.map(t=>t.name).join(', '));
+  showToast(parts.join(' · ') || 'Could not parse — check fields', parts.length > 0 ? 'success' : 'error');
+}
+
+// =================== NAME MATCHING ===================
+// Common short words that should never be read as a player's short name
+const NOT_NAMES = new Set(['to','at','an','as','on','in','it','is','he','we','me','my','no','so','do','go','up','of','or','by','be','hi','oh','ok','us','am',
+  'all','and','the','for','his','her','him','she','had','has','was','are','did','got','one','two','six','ten','too','for','off','out','who','its',
+  'deal','deals','heal','heals','hit','hits','kill','kills','self','damage','life','does','took','takes','gets','gains']);
+
+function matchPlayerWord(word) {
+  const w = String(word).toLowerCase();
+  if (w.length < 2) return null;
+  const exact = state.players.find(p => p.name.toLowerCase() === w);
+  if (exact) return exact;
+  if (NOT_NAMES.has(w)) return null;
+  const starts = state.players.filter(p => p.name.toLowerCase().startsWith(w));
+  return starts.length === 1 ? starts[0] : null;
+}
+
+function findPlayerMentions(text) {
+  const found = [];
+  for (const m of String(text).toLowerCase().matchAll(/[a-z']+/g)) {
+    const p = matchPlayerWord(m[0]);
+    if (p && !found.some(f => f.id === p.id)) found.push(p);
+  }
+  return found;
+}
+
+// =================== UTILS ===================
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (type ? ' ' + type : '');
+  setTimeout(() => { t.className = 'toast'; }, 3000);
+}
+
+// =================== DELETE ENTRY ===================
+async function deleteEntry(idx) {
+  const entry = state.sessionLog[idx];
+  if (!entry) return;
+
+  if (!confirm(`Delete: ${entry.actor} → ${entry.action}${entry.target ? ' → ' + entry.target : ''} [${entry.amount}]?`)) return;
+
+  try {
+    if (flushPromise) await flushPromise;
+    // If it never made it to the sheet, just drop it from the device queue
+    const q = getQueue();
+    if (q.some(r => r[0] === entry.id)) {
+      setQueue(q.filter(r => r[0] !== entry.id));
+    } else {
+      await api('delete', { id: entry.id });
+    }
+
+    // Remove from session log
+    state.sessionLog.splice(idx, 1);
+    renderSessionLog();
+    showToast('Entry deleted ✓', 'success');
+
+  } catch (err) {
+    console.error(err);
+    showToast('Failed to delete entry', 'error');
+  }
+}
+
+// =================== EDIT ENTRY ===================
+let editingIndex = null;
+
+function editEntry(idx) {
+  const entry = state.sessionLog[idx];
+  if (!entry) return;
+  editingIndex = idx;
+
+  // Pre-fill actor
+  const actorBtn = document.querySelector(`#actor-grid .player-btn[data-player-name="${entry.actor}"]`);
+  if (actorBtn) selectActor(actorBtn);
+
+  // Pre-fill action
+  const actionBtn = document.querySelector(`.action-btn[data-action="${entry.action}"]`);
+  if (actionBtn) selectAction(actionBtn);
+
+  // Pre-fill target(s)
+  if (entry.target && entry.action !== 'Self Damage') {
+    state.targets = [];
+    document.querySelectorAll('#target-grid .player-btn').forEach(b => b.classList.remove('selected-target'));
+    const targetBtn = document.querySelector(`#target-grid .player-btn[data-player-name="${entry.target}"]`);
+    if (targetBtn) toggleTarget(targetBtn);
+  }
+
+  // Pre-fill amount (show absolute value, buildRow handles negative)
+  document.getElementById('amount-input').value = Math.abs(entry.amount) || 0;
+  state.amount = Math.abs(entry.amount) || 0;
+
+  // Pre-fill turn
+  state.turn = entry.turn;
+  document.getElementById('turn-display').textContent = entry.turn;
+
+  // Update log button to show edit mode
+  const logBtn = document.getElementById('log-btn');
+  logBtn.textContent = '✦ SAVE EDIT ✦';
+  logBtn.style.background = 'linear-gradient(135deg, #ff6d00, #ff4444)';
+  logBtn.onclick = saveEdit;
+  logBtn.disabled = false;
+
+  // Add cancel edit button
+  let cancelBtn = document.getElementById('cancel-edit-btn');
+  if (!cancelBtn) {
+    cancelBtn = document.createElement('button');
+    cancelBtn.id = 'cancel-edit-btn';
+    cancelBtn.className = 'btn btn-ghost';
+    cancelBtn.style.width = '100%';
+    cancelBtn.style.marginBottom = '8px';
+    cancelBtn.onclick = cancelEdit;
+    logBtn.parentNode.insertBefore(cancelBtn, logBtn);
+  }
+  cancelBtn.textContent = '✕ Cancel Edit';
+  cancelBtn.style.display = 'block';
+
+  // Scroll to form
+  document.querySelector('.card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  showToast('Editing entry — make changes and tap Save Edit', '');
+  updatePreview();
+}
+
+async function saveEdit() {
+  if (editingIndex === null) return;
+  const entry = state.sessionLog[editingIndex];
+  state.amount = parseInt(document.getElementById('amount-input').value) || 0;
+
+  // Build the updated row
+  // Keep the original target if it couldn't be shown as a button (e.g. a player not in this game's list)
+  const fallbackTarget = (!state.targets.length && entry.target && !['Board Wipe?','Mana Screwed?','Mana Flood?','Commander Cast'].includes(state.action))
+    ? (PLAYER_MAP[String(entry.target).toLowerCase()] || entry.target) : '';
+  const updatedRow = buildRow(state.actor.id, state.action, state.targets[0]?.id || fallbackTarget, state.amount, state.turn);
+  // Keep the original action ID
+  updatedRow[0] = entry.id;
+
+  try {
+    if (flushPromise) await flushPromise;
+    // If it's still waiting to sync, edit it on the device instead
+    const q = getQueue();
+    const qi = q.findIndex(r => r[0] === entry.id);
+    if (qi >= 0) {
+      q[qi] = updatedRow;
+      setQueue(q);
+    } else {
+      await api('update', { id: entry.id, row: updatedRow });
+    }
+
+    // Update session log
+    state.sessionLog[editingIndex] = {
+      turn: updatedRow[6],
+      actor: PLAYER_ID_TO_NAME[updatedRow[2]] || updatedRow[2],
+      action: updatedRow[3],
+      target: updatedRow[4] ? PLAYER_ID_TO_NAME[updatedRow[4]] : null,
+      amount: updatedRow[5],
+      id: updatedRow[0]
+    };
+
+    renderSessionLog();
+    showToast('Entry updated ✓', 'success');
+    cancelEdit();
+
+  } catch (err) {
+    console.error(err);
+    showToast('Failed to update entry', 'error');
+  }
+}
+
+function cancelEdit() {
+  editingIndex = null;
+  const logBtn = document.getElementById('log-btn');
+  logBtn.textContent = '✦ LOG ACTION ✦';
+  logBtn.style.background = '';
+  logBtn.onclick = logActions;
+  const cancelBtn = document.getElementById('cancel-edit-btn');
+  if (cancelBtn) cancelBtn.style.display = 'none';
+  updateLogBtn();
+}
+
+function showEndGameBtn() {
+  const endBtn = document.getElementById('end-game-btn');
+  if (endBtn) endBtn.style.display = 'block';
+  closeEndGameModal();
+}
+
+function endGame() {
+  document.getElementById('end-game-modal').classList.add('visible');
+}
+
+function closeEndGameModal() {
+  document.getElementById('end-game-modal').classList.remove('visible');
+}
+
+function confirmEndGame() {
+  // Save last game state in case they want to go back
+  state.lastGame = {
+    gameId: state.gameId,
+    players: [...state.players],
+    turn: state.turn,
+    sessionLog: [...state.sessionLog]
+  };
+  state.gameId = null;
+  state.players = [];
+  state.sessionLog = [];
+  closeEndGameModal();
+  // Reset load button
+  const btn = document.getElementById('load-latest-btn');
+  if (btn) { btn.textContent = '⚡ Load Latest Game'; btn.onclick = loadLatestGame; btn.disabled = false; }
+  document.getElementById('latest-game-preview').style.display = 'none';
+  document.getElementById('all-games-list').style.display = 'none';
+  document.getElementById('show-all-btn').textContent = '📋 Show All Recent Games';
+  showSetup();
+}
+
+function resumeLastGame() {
+  if (!state.lastGame) return;
+  state.gameId = state.lastGame.gameId;
+  state.players = state.lastGame.players;
+  state.turn = state.lastGame.turn;
+  state.sessionLog = state.lastGame.sessionLog;
+  closeEndGameModal();
+  setupGameScreen();
+  showGame();
+  showToast('Resumed game', 'success');
+}
+</script>
+</body>
+</html>
